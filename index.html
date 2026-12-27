@@ -1,0 +1,159 @@
+
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Premiere Subtitle</title>
+  <style>
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      padding: 24px;
+      background: #111827;
+      color: white;
+      font-family: Arial, sans-serif;
+    }
+
+    .container {
+      max-width: 480px;
+      margin: 60px auto;
+      padding: 28px;
+      background: #1f2937;
+      border-radius: 16px;
+    }
+
+    h1 { font-size: 25px; }
+
+    p { color: #cbd5e1; line-height: 1.6; }
+
+    input {
+      width: 100%;
+      margin: 20px 0;
+      padding: 14px;
+      background: #374151;
+      color: white;
+      border-radius: 8px;
+    }
+
+    button {
+      width: 100%;
+      padding: 15px;
+      border: none;
+      border-radius: 8px;
+      background: #3b82f6;
+      color: white;
+      font-size: 16px;
+      font-weight: bold;
+      cursor: pointer;
+    }
+
+    button:disabled { opacity: 0.5; }
+
+    #status {
+      margin-top: 20px;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      line-height: 1.6;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Premiere Subtitle</h1>
+    <p>SRT 자막 파일을 선택하고 업로드해 주세요.</p>
+
+    <input type="file" id="subtitleFile" accept=".srt">
+    <button id="uploadButton">Upload Subtitle</button>
+    <div id="status">업로드할 파일을 선택해 주세요.</div>
+  </div>
+
+  <script>
+    const SUPABASE_URL =
+      "https://zgjptinjinqpcsetnnuw.supabase.co";
+
+    const SUPABASE_KEY =
+      "sb_publishable_zUGsqw-6MD6AgR9JX5jQzg_Lz1MNqSc;
+
+    const FUNCTION_URL =
+      SUPABASE_URL + "/functions/v1/upload-subtitle";
+
+    const fileInput = document.getElementById("subtitleFile");
+    const uploadButton = document.getElementById("uploadButton");
+    const status = document.getElementById("status");
+
+    uploadButton.addEventListener("click", uploadSubtitle);
+
+    async function uploadSubtitle() {
+      const file = fileInput.files[0];
+
+      if (!file) {
+        status.textContent = "먼저 SRT 파일을 선택해 주세요.";
+        return;
+      }
+
+      if (!file.name.toLowerCase().endsWith(".srt")) {
+        status.textContent = "SRT 파일만 업로드할 수 있습니다.";
+        return;
+      }
+
+      uploadButton.disabled = true;
+      status.textContent = "업로드 준비 중...";
+
+      try {
+        const permissionResponse = await fetch(FUNCTION_URL, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "apikey": SUPABASE_KEY,
+            "Authorization": "Bearer " + SUPABASE_KEY
+          },
+          body: JSON.stringify({ name: file.name })
+        });
+
+        const permissionData = await permissionResponse.json();
+
+        if (!permissionResponse.ok || !permissionData.success) {
+          throw new Error(
+            permissionData.error || "업로드 권한을 받지 못했습니다."
+          );
+        }
+
+        status.textContent = "파일 업로드 중...";
+
+        const uploadURL =
+          SUPABASE_URL +
+          "/storage/v1/object/upload/sign/subtitles/" +
+          permissionData.path.split("/")
+            .map(encodeURIComponent).join("/") +
+          "?token=" + encodeURIComponent(permissionData.token);
+
+        const uploadResponse = await fetch(uploadURL, {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/x-subrip"
+          },
+          body: file
+        });
+
+        if (!uploadResponse.ok) {
+          throw new Error(await uploadResponse.text());
+        }
+
+        status.textContent =
+          "업로드 성공!\n파일명: " + file.name;
+
+        fileInput.value = "";
+
+      } catch (error) {
+        console.error(error);
+        status.textContent = "오류 발생:\n" + error.message;
+
+      } finally {
+        uploadButton.disabled = false;
+      }
+    }
+  </script>
+</body>
+</html>
