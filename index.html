@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="ko">
 <head>
@@ -95,172 +94,82 @@
 
   </div>
 
-  <!-- Supabase JavaScript SDK -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
   <script>
-    // --------------------------------
-    // 1. Supabase 설정
-    // --------------------------------
+    const SUPABASE_URL = "https://zgjptinjinqpcsetnnuw.supabase.co";
+    const SUPABASE_KEY = "sb_publishable_zUGsqw-6MD6AgR9JX5jQzg_Lz1MNqSc";
+    const FUNCTION_NAME = "quick-function"; // 실제 배포 슬러그가 upload-subtitle이면 변경
 
-    const SUPABASE_URL =
-      "https://zgjptinjinqpcsetnnuw.supabase.co/functions/v1/quick-function";
+    const fileInput = document.getElementById("subtitleFile");
+    const uploadButton = document.getElementById("uploadButton");
+    const status = document.getElementById("status");
 
-    const SUPABASE_KEY =
-      "sb_publishable_zUGsqw-6MD6AgR9JX5jQzg_Lz1MNqSc";
+    const supabaseClient =
+      window.supabase && window.supabase.createClient
+        ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY)
+        : null;
 
-    // --------------------------------
-    // 2. 화면 요소 연결
-    // --------------------------------
-
-    const fileInput =
-      document.getElementById("subtitleFile");
-
-    const uploadButton =
-      document.getElementById("uploadButton");
-
-    const status =
-      document.getElementById("status");
-
-    // --------------------------------
-    // 3. Supabase 연결
-    // --------------------------------
-
-    let supabaseClient = null;
-
-    if (window.supabase && window.supabase.createClient) {
-      supabaseClient = window.supabase.createClient(
-        SUPABASE_URL,
-        SUPABASE_KEY
-      );
-    } else {
-      status.textContent =
-        "Supabase 라이브러리를 불러오지 못했습니다.";
+    if (!supabaseClient) {
+      status.textContent = "Supabase 라이브러리를 불러오지 못했습니다.";
     }
 
-    // --------------------------------
-    // 4. 파일 선택 확인
-    // --------------------------------
-
     fileInput.addEventListener("change", function () {
-
       const file = fileInput.files[0];
-
-      if (!file) {
-        status.textContent =
-          "업로드할 파일을 선택해 주세요.";
-        return;
-      }
-
-      status.textContent =
-        "선택된 파일: " + file.name;
-
+      status.textContent = file
+        ? "선택된 파일: " + file.name
+        : "업로드할 파일을 선택해 주세요.";
     });
-
-    // --------------------------------
-    // 5. 업로드 버튼
-    // --------------------------------
 
     uploadButton.addEventListener("click", uploadSubtitle);
 
-    // --------------------------------
-    // 6. 업로드 실행
-    // --------------------------------
-
     async function uploadSubtitle() {
-
       const file = fileInput.files[0];
 
-      // 버튼 클릭 확인
-      status.textContent = "버튼 클릭 확인. 업로드 준비 중...";
-
       if (!supabaseClient) {
-        status.textContent =
-          "Supabase 연결에 실패했습니다.";
+        status.textContent = "Supabase 연결에 실패했습니다.";
         return;
       }
 
       if (!file) {
-        status.textContent =
-          "먼저 SRT 파일을 선택해 주세요.";
+        status.textContent = "먼저 SRT 파일을 선택해 주세요.";
         return;
       }
 
       if (!file.name.toLowerCase().endsWith(".srt")) {
-        status.textContent =
-          "SRT 파일만 업로드할 수 있습니다.";
-        return;
-      }
-
-      if (
-        SUPABASE_KEY === "여기에_Publishable_Key_입력"
-      ) {
-        status.textContent =
-          "Publishable Key를 입력해 주세요.";
+        status.textContent = "SRT 파일만 업로드할 수 있습니다.";
         return;
       }
 
       uploadButton.disabled = true;
 
       try {
+        status.textContent = "1/2 업로드 권한 요청 중...";
 
-        // STEP 1: 업로드 권한 요청
-
-        status.textContent =
-          "1/2 업로드 권한 요청 중...";
-
-        const { data, error } =
-          await supabaseClient.functions.invoke(
-            "upload-subtitle",
-            {
-              body: {
-                name: file.name
-              }
-            }
-          );
+        const { data, error } = await supabaseClient.functions.invoke(
+          FUNCTION_NAME,
+          { body: { name: file.name } }
+        );
 
         if (error) {
-          throw new Error(
-            "업로드 권한 요청 실패: " + error.message
-          );
+          throw new Error("업로드 권한 요청 실패: " + error.message);
         }
 
-        if (
-          !data ||
-          !data.success ||
-          !data.path ||
-          !data.token
-        ) {
-          throw new Error(
-            "서버 응답이 올바르지 않습니다: " +
-            JSON.stringify(data)
-          );
+        if (!data || !data.success || !data.path || !data.token) {
+          throw new Error("서버 응답이 올바르지 않습니다: " + JSON.stringify(data));
         }
 
-        // STEP 2: 실제 파일 업로드
+        status.textContent = "2/2 Supabase Storage에 파일 업로드 중...";
 
-        status.textContent =
-          "2/2 Supabase Storage에 파일 업로드 중...";
-
-        const { data: uploadData, error: uploadError } =
-          await supabaseClient.storage
-            .from("subtitles")
-            .uploadToSignedUrl(
-              data.path,
-              data.token,
-              file,
-              {
-                contentType: "application/x-subrip"
-              }
-            );
+        const { data: uploadData, error: uploadError } = await supabaseClient.storage
+          .from("subtitles")
+          .uploadToSignedUrl(data.path, data.token, file, {
+            contentType: "application/x-subrip"
+          });
 
         if (uploadError) {
-          throw new Error(
-            "파일 업로드 실패: " + uploadError.message
-          );
+          throw new Error("파일 업로드 실패: " + uploadError.message);
         }
-
-        // 성공
 
         status.textContent =
           "업로드 성공!\n\n" +
@@ -268,23 +177,13 @@
           "저장 경로: " + uploadData.path;
 
         fileInput.value = "";
-
       } catch (error) {
-
         console.error("Upload Error:", error);
-
-        status.textContent =
-          "업로드 오류 발생\n\n" +
-          error.message;
-
+        status.textContent = "업로드 오류 발생\n\n" + error.message;
       } finally {
-
         uploadButton.disabled = false;
-
       }
-
     }
-
   </script>
 
 </body>
